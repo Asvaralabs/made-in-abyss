@@ -1,12 +1,19 @@
 # Made in Abyss · Atlas del Abismo
 
-Un mapa vertical interactivo en español para recorrer Orth y siete capas sin cambiar de escena. La vista inicial oculta los sucesos de la trama. **Recorrido** sigue 13 paradas, desde Riko hasta la frontera de lo conocido.
+Un atlas interactivo en español. La cámara comienza en Orth. El centro lleva a la siguiente capa y los signos + conducen a una zona cercana o a un objeto que puedes girar. Hay **24 vistas** distribuidas entre la superficie y siete capas. El recorrido es finito y reversible.
 
-![Lámina de Orth y el borde del Abismo](public/art/rim.webp)
+![Orth sobre el Abismo](public/dive/orth-wide.webp)
+
+### Primer descenso
+
+1. Apunta a **Calle del mercado** y gira la rueda hacia arriba. Elige la **Brújula estelar** y arrástrala para ver los anillos de perfil.
+2. Aleja dos veces la cámara para regresar a Orth. Acércate al centro y busca la góndola en movimiento.
+3. Pulsa **3** y entra en **Madriguera**. Abre la ficha desde el título. **Ver fotograma del anime** consulta una imagen estática del episodio correspondiente.
+4. Pulsa **4** y elige **Orilla del estanque** o **Fortuna eterna**. El ojo oculta las etiquetas. El botón de pausa detiene el movimiento ambiental.
 
 ## Ejecutar
 
-Usa Node.js 24 y npm. El proyecto se sirve como aplicación estática. Los recursos viven en este repositorio y no se necesitan claves ni una base de datos remota.
+Usa Node.js 24 y npm. El proyecto se sirve como aplicación estática. El motor, los modelos y las ilustraciones son locales. Los fotogramas opcionales se solicitan a miabyss.com únicamente al pulsar el botón de comparación.
 
 ```sh
 npm ci
@@ -21,22 +28,23 @@ npm run build
 npm run preview
 ```
 
-La ruta base de Vite es relativa. Sirve el contenido de `dist/` en HTTPS o en localhost para habilitar el service worker. La primera carga necesita conexión. La caché de producción incluye el motor de relieve, los dibujos y las fuentes. Un cambio en los recursos genera otra versión de la caché.
+La ruta base de Vite es relativa. Sirve el contenido de `dist/` en HTTPS o en localhost para habilitar el service worker. La primera carga necesita conexión. La caché de producción incluye el motor de navegación, los dibujos y las fuentes. Un cambio en los recursos genera otra versión de la caché.
 
 ## Explorar
 
 | Control | Función |
 | --- | --- |
-| Rueda, arrastre o gesto de un dedo | Desplazar el mapa |
-| Doble clic, pellizco, Ctrl + rueda o + y − | Cambiar el zoom entre 1× y 32× |
+| Rueda arriba, abrir dos dedos, pulsar un destino o doble clic | Entrar en la dirección señalada en 2.5D |
+| Rueda abajo, cerrar dos dedos o Volver | Volver por el mismo camino, incluidas las visitas laterales |
+| Arrastrar o flechas laterales | Mirar alrededor o girar el modelo de cerca |
+| + y −, flechas abajo y arriba | Descender por el eje principal o regresar |
 | 0 a 7, Inicio | Saltar a una región o regresar a Orth |
-| Flechas y avance o retroceso de página | Desplazar la vista |
 | / y Esc | Buscar y volver |
 | Botón de capas bajo el zoom | Comparar el dibujo completo con la escala vertical |
-| 2.5D | Alternar inclinaciones con los controles de relieve |
+| 2D | Recorrer el corte con la rueda, filtrar fichas o iniciar el recorrido de 13 paradas |
 | Cuaderno | Volver a las fichas guardadas, anotar y exportar a Markdown |
 
-El minimapa aparece a 2.25×. Las cotas estimadas se activan automáticamente a 3× y se pueden cambiar en Filtros. La resolución del arte de fondo es finita. Al ampliar mucho, la utilidad principal son las fichas, la retícula y los detalles de ejemplares.
+En 2D, el doble clic, el pellizco o Ctrl + rueda permiten entrar a la zona indicada al llegar a 2×. Las preferencias de movimiento reducido desactivan la animación al iniciar. La pausa también se puede cambiar en la barra superior.
 
 Las notas, la lectura y los marcadores se guardan en IndexedDB para el perfil y origen actuales. No se sincronizan. Exporta las notas antes de borrar datos del navegador. El enlace a una ficha contiene solo su identificador, por ejemplo `#reg`. El nivel de spoilers del destinatario sigue aplicando.
 
@@ -62,7 +70,9 @@ La profundidad en metros de una ficha procede de referencias de la obra o de la 
 - [Datos del atlas](src/atlas.json) contiene las regiones y fichas. Usa un identificador estable por entrada para conservar las notas y los enlaces.
 - [Coordenadas](src/world.ts) define una superficie lógica de 1024 × 5796, con cuatro láminas de 1536 y solapamientos de 116. Define las cotas, la cámara, la ruta y la proyección común.
 - [Mapa](src/Map.tsx), [localizador](src/Locator.tsx) y [corte](src/Overview.tsx) controlan la navegación. Los marcadores conservan su tamaño de lectura independientemente del zoom.
-- [Relieve](src/Relief.tsx) carga React Three Fiber y Three.js bajo demanda. El terreno usa una malla por lámina, una cámara ortográfica e iluminación en GLSL. El [rasterizador local](src/raster.ts) proyecta los mismos triángulos cuando WebGL 2 no está disponible.
+- [Rutas](src/dive/path.ts) mantiene la pila de decisiones y la posición continua de la cámara. [Controles](src/dive/Dive.tsx) traduce rueda, teclado y gestos a esa misma posición.
+- [Escenas](src/dive/models.ts) compone las jerarquías de Three.js y anima las articulaciones. [Renderizado](src/dive/paint.ts) proyecta geometría con una cámara en perspectiva, compone dos escalas durante la transición y precarga los fondos contiguos. Usa WebGL 2 o, si falta, un rasterizador de triángulos con búfer de profundidad. Los fondos son 16 panorámicas y vistas cercanas pintadas. El desplazamiento 2.5D se limita a las rutas señaladas.
+- [Pruebas de navegación](tests/dive.test.mjs) cubren la ida y el regreso por cada rama, la oclusión y la animación de los modelos a dos tamaños de pantalla.
 - [Cuaderno](src/book.ts) gestiona la persistencia. [Pruebas](tests/atlas.test.mjs) verifica datos, proyección, profundidad, enlaces internos, zoom y cobertura de las uniones.
 - El campo `kind` sigue el orden lugares, personajes, flora y fauna, objetos, sucesos y misterios (0–5). `spoiler` aumenta de 0 a 4 según el avance de lectura. `portrait` selecciona la celda de una de dos láminas de cuatro columnas y tres filas. `depth` solo se rellena si hay una referencia y pasa a ser un ancla del perfil.
 
@@ -70,6 +80,8 @@ La profundidad en metros de una ficha procede de referencias de la obra o de la 
 
 Proyecto independiente de fans de *Made in Abyss*, obra de Akihito Tsukushi. No tiene afiliación oficial. El arte se generó para esta aplicación con IA y puede diferir de los diseños originales. Los nombres en español son traducciones editoriales y pueden variar entre ediciones.
 
+- Referencia de interacción [Zoomquilt](https://zoomquilt.org/). Los puntos de entrada se bifurcan y el descenso termina en la capa VII.
+- Referencias de forma y color en las galerías oficiales de [aves](https://miabyss.com/story05.html), [la pared](https://miabyss.com/story09.html) y [las copas](https://miabyss.com/story10.html). Las comparaciones se definen en [Still](src/Still.tsx). Los exploradores y la fauna en movimiento son diseños originales. El contenido de los enlaces puede revelar la trama.
 - [Sitio oficial y presentación del manga](https://miabyss.com/comics.html)
 - [Primera temporada](https://miabyss.com/story01.html) y [segunda temporada](https://miabyss.com/story/story01.html)
 - [Orth](https://madeinabyss.fandom.com/wiki/Orth) y [estructura del Abismo](https://madeinabyss.fandom.com/wiki/The_Abyss)

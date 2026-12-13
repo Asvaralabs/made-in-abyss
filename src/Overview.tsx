@@ -51,18 +51,26 @@ export function Overview({ active, close, visit }: Props) {
                   onClick={() => visit(i)}
                   style={{ top: starts[i] + '%', height: (starts[i + 1] ?? 100) - starts[i] + '%' }}
                 >
-                  {plates.map((p, j) =>
-                    j * STEP < l.y + span && j * STEP + 1536 > l.y ? (
-                      <img
-                        key={p}
-                        src={art(j)}
-                        alt=""
-                        style={{
-                          height: (100 * 1536) / span + '%',
-                          top: (100 * (j * STEP - l.y)) / span + '%',
-                        }}
-                      />
-                    ) : null,
+                  {i === 4 ? (
+                    <img
+                      src="./dive/goblets-wide.webp"
+                      alt=""
+                      style={{ height: '100%', top: 0, objectFit: 'cover' }}
+                    />
+                  ) : (
+                    plates.map((p, j) =>
+                      j * STEP < l.y + span && j * STEP + 1536 > l.y ? (
+                        <img
+                          key={p}
+                          src={art(j)}
+                          alt=""
+                          style={{
+                            height: (100 * 1536) / span + '%',
+                            top: (100 * (j * STEP - l.y)) / span + '%',
+                          }}
+                        />
+                      ) : null,
+                    )
                   )}
                 </button>
               )

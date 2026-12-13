@@ -13,7 +13,6 @@
     "@fontsource/alegreya": "^5.2.5",
     "@fontsource/cinzel": "^5.2.5",
     "@fontsource/source-sans-3": "^5.2.5",
-    "@react-three/fiber": "^9.3.0",
     "lucide-react": "^0.545.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

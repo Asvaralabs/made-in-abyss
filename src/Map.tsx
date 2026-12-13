@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react'
 import { Overview } from './Overview'
 import { Locator, Ruler } from './Locator'
-import { Software } from './software'
+import { districts } from './dive/path'
 import {
   Layers,
   Map as MapIcon,
@@ -36,7 +36,6 @@ import {
   limit,
   kinds,
   plates,
-  project,
   scale,
   STEP,
   trail,
@@ -47,7 +46,7 @@ import {
   type View,
   type Entry,
 } from './world'
-const Relief = lazy(() => import('./Relief'))
+
 export const icons = [Landmark, UserRound, Leaf, Gem, ScrollText, Orbit]
 export function Portrait({ n }: { n: number }) {
   const i = n % 12
@@ -63,6 +62,7 @@ export function Portrait({ n }: { n: number }) {
   )
 }
 type MapProps = {
+  immerse: (id: number) => void
   v: View
   s: Size
   move: (v: View, animated?: boolean) => void
@@ -80,8 +80,8 @@ type MapProps = {
   setActive: (a: number[]) => void
   notice: (s: string) => void
 }
-function pathData(tilt: number) {
-  const pts = trail.map(([x, y]) => project(x, y, tilt))
+function pathData() {
+  const pts = trail
   return pts.reduce((path, [x, y], i) => {
     if (i === 0) return 'M' + x + ' ' + y
     const [a, b] = pts[i - 1]
@@ -103,6 +103,7 @@ function pathData(tilt: number) {
   }, '')
 }
 export function AtlasMap({
+  immerse,
   v,
   s,
   move,
@@ -120,14 +121,13 @@ export function AtlasMap({
   setActive,
   notice,
 }: MapProps) {
-  const [tilt, setTilt] = useState(0),
-    [filters, setFilters] = useState(false),
+  const [filters, setFilters] = useState(false),
     [route, setRoute] = useState(true),
     [clean, setClean] = useState(false)
   const [overview, setOverview] = useState(false)
   const [full, setFull] = useState(false)
   const [lines, setLines] = useState<boolean>()
-  const ruler = lines ?? v.z >= 3
+  const ruler = lines ?? v.z >= 1.75
   const surface = useRef<HTMLDivElement>(null),
     pointers = useRef(new Map<number, number[]>())
   const last = useRef(v),
@@ -137,9 +137,24 @@ export function AtlasMap({
   const k = scale(s, v.z),
     mobile = s.w < 580
   const layer = v.y <= s.h / (2 * k) + 0.05 ? 0 : band(v.y)
-  const [soft, setSoft] = useState<boolean>()
+  function enterAt(p: View) {
+    const nearest = items
+      .filter((e) => e.layer === band(p.y))
+      .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]
+    const id = band(p.y)
+    const zone =
+      nearest && Math.hypot(nearest.x - p.x, nearest.y - p.y) < 145
+        ? districts[id].slice(3).indexOf(nearest.id)
+        : 0
+    immerse(zone < 0 && nearest?.id === 'brujula' ? 2 : id * 3 + Math.max(0, zone))
+  }
+  function zoomTo(p: View, animate = false, x = 0, y = 0) {
+    if (p.z >= 1.98) enterAt({ ...p, x: p.x + x / scale(s, p.z), y: p.y + y / scale(s, p.z) })
+    else move(p, animate)
+  }
   function jump(n: number) {
-    move(zoomAt(v, s, n), true)
+    if (n >= 1.98) immerse(layer * 3)
+    else move(zoomAt(v, s, n), true)
   }
   useEffect(() => {
     const el = surface.current!
@@ -159,7 +174,7 @@ export function AtlasMap({
               e.clientY - a.y - s.h / 2,
             )
           : limit({ ...p, y: p.y + (e.deltaY * f) / m, x: p.x + (e.deltaX * f) / m }, s)
-      move(last.current)
+      zoomTo(last.current, false, e.clientX - a.x - s.w / 2, e.clientY - a.y - s.h / 2)
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
@@ -212,15 +227,21 @@ export function AtlasMap({
       { ...view, x: view.x - (a - old[0]) / factor, y: view.y - (b - old[1]) / factor },
       s,
     )
-    move(last.current)
+    const rect = surface.current!.getBoundingClientRect()
+    zoomTo(
+      last.current,
+      false,
+      (a + (other?.[0] ?? a) - s.w) / 2 - rect.x,
+      (b + (other?.[1] ?? b) - s.h) / 2 - rect.y,
+    )
   }
-  const path = useMemo(() => pathData(tilt), [tilt])
+  const path = useMemo(pathData, [])
   useEffect(() => {
     if (selected) setClean(false)
   }, [selected])
   const solo = active.length < 6
   const eligible = items.filter(
-    (e) => active.includes(e.kind) && (e.zoom <= v.z + 0.04 || selected === e || solo),
+    (e) => active.includes(e.kind) && (1 + (e.zoom - 1) * 0.4 <= v.z + 0.04 || selected === e || solo),
   )
   const pins = eligible
     .filter(
@@ -244,8 +265,7 @@ export function AtlasMap({
         ].includes(e.id),
     )
     .map((e) => {
-      const [u, t] = project(e.x, e.y, tilt),
-        [x, y] = coords(v, s, u, t)
+      const [x, y] = coords(v, s, e.x, e.y)
       return { e, x, y }
     })
     .filter(({ x, y }) => x > -45 && y > -45 && x < s.w + 45 && y < s.h + 60)
@@ -259,7 +279,6 @@ export function AtlasMap({
       (e === selected ||
         ((y < s.h - 138 || x > 380) &&
           (x < s.w - 114 || y < s.h - 265) &&
-          (!tilt || y < s.h - 110 || x < s.w - 275) &&
           y > 35 &&
           x > 12 &&
           x < s.w - 12)) &&
@@ -267,15 +286,6 @@ export function AtlasMap({
     boxes.push(label ? box : [x - 18, y - 21, x + 18, y + 20])
     return { e, x, y, label }
   })
-  const fail = () => setSoft(true)
-  function relief() {
-    if (soft === undefined) {
-      const gl = document.createElement('canvas').getContext('webgl2')
-      setSoft(!gl)
-      gl?.getExtension('WEBGL_lose_context')?.loseContext()
-    }
-    setTilt(0.65)
-  }
   async function fullscreen() {
     try {
       if (full) await document.exitFullscreen()
@@ -305,7 +315,11 @@ export function AtlasMap({
         onDoubleClick={(e) => {
           if ((e.target as HTMLElement).closest('button')) return
           const r = surface.current!.getBoundingClientRect()
-          move(zoomAt(v, s, v.z * 2, e.clientX - r.x - s.w / 2, e.clientY - r.y - s.h / 2), true)
+          enterAt({
+            ...v,
+            x: v.x + (e.clientX - r.x - s.w / 2) / k,
+            y: v.y + (e.clientY - r.y - s.h / 2) / k,
+          })
         }}
       >
         <div
@@ -326,13 +340,18 @@ export function AtlasMap({
               src={art(i)}
             />
           ))}
+          <img
+            src="./dive/goblets-wide.webp"
+            alt=""
+            width="1024"
+            height="586"
+            style={{
+              top: 2840,
+              objectFit: 'cover',
+              maskImage: 'linear-gradient(transparent,#000 115px,#000 84%,transparent)',
+            }}
+          />
         </div>
-        {!!tilt && soft && <Software v={v} s={s} tilt={tilt} />}
-        {!!tilt && !soft && (
-          <Suspense fallback={null}>
-            <Relief v={v} s={s} tilt={tilt} fail={fail} />
-          </Suspense>
-        )}
         <div className="vignette" />
         {!clean && ruler && <Ruler v={v} s={s} />}
         {!clean && route && (
@@ -423,7 +442,7 @@ export function AtlasMap({
             )
           })}
       </div>
-      {!clean && v.z >= 2.25 && <Locator v={v} s={s} move={move} pins={eligible} />}
+      {!clean && v.z >= 1.48 && <Locator v={v} s={s} move={move} pins={eligible} />}
       <div className="headtools">
         <div className="toolbox">
           <button
@@ -434,11 +453,11 @@ export function AtlasMap({
             <Menu />
           </button>
           <i />
-          <button aria-pressed={!tilt} onClick={() => setTilt(0)}>
+          <button aria-pressed={true} onClick={() => jump(1)}>
             <MapIcon />
             2D
           </button>
-          <button aria-pressed={!!tilt} onClick={relief}>
+          <button aria-pressed={false} onClick={() => immerse(layer * 3)}>
             <Box />
             2.5D
           </button>
@@ -562,7 +581,7 @@ export function AtlasMap({
         />
       )}
       <div className="scale toolbox">
-        <button aria-label="Acercar" disabled={v.z >= 32} onClick={() => jump(v.z * 1.5)}>
+        <button aria-label="Acercar" disabled={v.z >= 1.752} onClick={() => jump(v.z * 1.5)}>
           <Plus />
         </button>
         <button className="ratio" onClick={() => jump(1)} title="Zoom original">
@@ -590,17 +609,6 @@ export function AtlasMap({
           <Layers />
         </button>
       </div>
-      {!!tilt && (
-        <div className="toolbox angles">
-          <button aria-label="Vista izquierda" aria-pressed={tilt < 0} onClick={() => setTilt(-0.65)}>
-            <ChevronLeft />
-          </button>
-          <span>Relieve</span>
-          <button aria-label="Vista derecha" aria-pressed={tilt > 0} onClick={() => setTilt(0.65)}>
-            <ChevronRight />
-          </button>
-        </div>
-      )}
     </>
   )
 }

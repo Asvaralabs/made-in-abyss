@@ -1,4 +1,7 @@
+import { Still } from './Still'
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react'
+import Dive from './dive/Dive'
+import { districts, level, photo } from './dive/path'
 import { createRoot } from 'react-dom/client'
 import {
   Search,
@@ -33,8 +36,6 @@ import {
   limit,
   scale,
   zoomAt,
-  art,
-  STEP,
   band,
   colors,
   kinds,
@@ -55,20 +56,22 @@ type Panel = 'index' | 'book' | 'help' | 'spoilers' | 'detail' | 'layer' | 'sear
 const compact = () => matchMedia('(max-width: 800px)').matches
 const start = { x: 512, y: 0, z: 1 }
 const all = [0, 1, 2, 3, 4, 5]
-function Scene({ x, y }: { x: number; y: number }) {
-  const i = Math.max(0, Math.min(3, Math.floor((y - 63) / STEP)))
-  return (
-    <span
-      className="scene"
-      style={{
-        backgroundImage: 'url(' + art(i) + ')',
-        backgroundPosition: x / 10.24 + '% ' + (y - i * STEP) / 15.36 + '%',
-      }}
-    />
-  )
-}
 function App() {
   const { book, setBook, error, ready } = useBook()
+  const motion = useRef(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [flight, setFlight] = useState<{ id: number } | null>({ id: 0 })
+  const [locationId, locate] = useState(0)
+  function enter(id: number) {
+    locate(id)
+    setFlight({ id })
+  }
+  function locateEntry(e: Entry) {
+    if (e.id === 'brujula') return 2
+    const i = e.layer
+    const detail = districts[i].slice(3).indexOf(e.id)
+    return i * 3 + Math.max(0, detail)
+  }
+
   const [panel, setPanel] = useState<Panel>('index'),
     [sidebar, setSidebar] = useState(!compact()),
     [query, setQuery] = useState('')
@@ -95,7 +98,7 @@ function App() {
   current.current = v
   const items = entries.filter((e) => e.spoiler <= book.story)
   const visible = items.filter((e) => filter.includes(e.kind))
-  const active = v.y <= s.h / (2 * scale(s, v.z)) + 0.05 ? 0 : band(v.y)
+  const active = flight ? level(locationId) : v.y <= s.h / (2 * scale(s, v.z)) + 0.05 ? 0 : band(v.y)
   const saved = items.filter((e) => book.saved.includes(e.id) || book.notes[e.id])
   const move = useCallback(
     (target: View, animate = false) => {
@@ -144,6 +147,10 @@ function App() {
   }
   function jump(i: number) {
     reset()
+    if (flight) {
+      enter(3 * i)
+      return
+    }
     move({ x: 512, y: i ? layers[i].center : 0, z: 1 }, true)
   }
   function layer(i: number) {
@@ -164,9 +171,18 @@ function App() {
     setStep(n)
     if (!filter.includes(e.kind)) setFilter([...filter, e.kind])
     setBook((b) => (b.seen.includes(e.id) ? b : { ...b, seen: [...b.seen, e.id] }))
+    if (flight && recordMatch(e) === false) enter(locateEntry(e))
     const z = compact() ? 1.85 : 1.5
     move({ x: e.x, y: e.y + (compact() ? (s.h * 0.22) / scale(s, z) : 0), z }, true)
     history.replaceState(null, '', '#' + e.id)
+  }
+  function recordMatch(e: Entry) {
+    return districts[level(locationId)][3 + (locationId % 3)] === e.id
+  }
+  function switchMap() {
+    const i = level(locationId)
+    setFlight(null)
+    move({ x: 512, y: i ? layers[i].center : 0, z: 1 })
   }
   function back() {
     if (panel === 'detail' && step === -1 && prev.current !== 'index') {
@@ -209,9 +225,11 @@ function App() {
         e.preventDefault()
         show('search')
       } else if (/^[0-7]$/.test(e.key)) jump(+e.key)
-      else if (e.key === '+' || e.key === '=') move(zoomAt(v, s, v.z * 1.5), true)
-      else if (e.key === '-') move(zoomAt(v, s, v.z / 1.5), true)
       else if (e.key === 'Home') jump(0)
+      else if (flight) return
+      else if (e.key === '+' || e.key === '=')
+        v.z >= 1.5 ? enter(active * 3) : move(zoomAt(v, s, v.z * 1.5), true)
+      else if (e.key === '-') move(zoomAt(v, s, v.z / 1.5), true)
       else if (
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.key)
       ) {
@@ -307,9 +325,20 @@ function App() {
             </button>
           </div>
         )}
-        <div className="hero">
-          {e.portrait !== null ? <Portrait n={e.portrait} /> : <Scene x={e.x} y={e.y} />}
-        </div>
+        <Still key={e.id} id={e.id} name={e.name}>
+          {e.portrait !== null ? (
+            <Portrait n={e.portrait} />
+          ) : (
+            <span
+              className="scene"
+              style={{
+                backgroundImage: 'url(' + photo(locateEntry(e)) + ')',
+                backgroundPosition: 'center',
+                backgroundSize: 'cover',
+              }}
+            />
+          )}
+        </Still>
         <div className="between">
           <small>
             {kinds[e.kind]} · {e.layer ? 'Capa ' + layers[e.layer].roman : 'Superficie'}
@@ -348,6 +377,16 @@ function App() {
         <button className="location" onClick={() => layer(e.layer)}>
           <MapPinned size={17} />
           {layers[e.layer].name} · {e.depth !== null ? format(e.depth) : range(e.layer)}
+        </button>
+        <button
+          className="enterScene"
+          onClick={() => {
+            reset()
+            enter(locateEntry(e))
+          }}
+        >
+          <Compass size={17} />
+          Explorar en 2.5D
         </button>
         <p>{e.body}</p>
         <p>{e.note}</p>
@@ -444,7 +483,14 @@ function App() {
                         aria-current={i === active ? 'location' : undefined}
                       >
                         <span className="mini">
-                          <Scene x={[228, 228, 698, 230, 674, 665, 274, 524][i]} y={a.center} />
+                          <span
+                            className="scene"
+                            style={{
+                              backgroundImage: 'url(' + photo(i * 3) + ')',
+                              backgroundPosition: 'center',
+                              backgroundSize: 'cover',
+                            }}
+                          />
                           <b>{i ? a.roman : <Mountain size={13} />}</b>
                         </span>
                         <span>
@@ -492,7 +538,14 @@ function App() {
             {panel === 'layer' && (
               <>
                 <div className="hero">
-                  <Scene x={512} y={l.center} />
+                  <span
+                    className="scene"
+                    style={{
+                      backgroundImage: 'url(' + photo(index * 3) + ')',
+                      backgroundPosition: 'center',
+                      backgroundSize: 'cover',
+                    }}
+                  />
                 </div>
                 <small>
                   {index ? 'Capa ' + l.roman : 'Superficie'} · {l.jp}
@@ -600,20 +653,30 @@ function App() {
                 <small>Manual de campo</small>
                 <h2>Explorar el atlas</h2>
                 <p>
-                  Desliza o usa la rueda para descender. Pellizca, haz doble clic o usa Ctrl + rueda para
-                  acercarte al punto que señalas. Con el zoom aparecen más fichas. A partir de 2.25×, toca
-                  el minimapa para cambiar de posición. Las cotas aparecen a 3× y se pueden ocultar en
-                  Filtros. El botón de capas bajo el zoom abre el corte completo y permite comparar la
-                  altura de cada región.
+                  En 2.5D apunta al centro para descender o a un signo + para entrar en un lugar. Gira la
+                  rueda hacia arriba, abre dos dedos o toca el destino. Invierte el gesto para regresar
+                  por tus pasos. Puedes arrastrar la vista, girar los objetos de cerca o pausar el
+                  movimiento.
                 </p>
-                <button className="location" onClick={() => journey(0)}>
+                <p>
+                  En 2D la rueda recorre el corte. Al ampliar con doble clic, pellizco o Ctrl + rueda, la
+                  cámara entra en la zona. El botón de capas abre el corte completo. Las fichas, los
+                  filtros y el recorrido siguen en el atlas 2D.{' '}
+                </p>
+                <button
+                  className="location"
+                  onClick={() => {
+                    setFlight(null)
+                    journey(0)
+                  }}
+                >
                   <Compass size={18} />
                   Iniciar recorrido de 13 paradas
                 </button>
                 <h3>Teclado</h3>
                 <p>
-                  0–7 selecciona una capa. Las flechas desplazan el mapa. Usa + y − para el zoom, / para
-                  buscar y Esc para volver.
+                  0–7 selecciona una capa. En 2.5D, ↓ desciende y ↑ regresa. Las flechas laterales mueven
+                  la vista. Usa + y − para el zoom, / para buscar y Esc para volver.
                 </p>
                 <h3>Cómo leer el mapa</h3>
                 <p>
@@ -622,7 +685,7 @@ function App() {
                   cotas individuales se leen en cada ficha.
                 </p>
                 <p>
-                  La ruta punteada, las posiciones horizontales, el relieve, las ilustraciones y las
+                  La ruta punteada, las posiciones horizontales, los modelos, las ilustraciones y las
                   muestras de especies son interpretaciones artísticas. El trazo se detiene antes de la
                   región menos documentada.
                 </p>
@@ -630,7 +693,8 @@ function App() {
                 <p>
                   Atlas independiente de fans basado en Made in Abyss, obra de Akihito Tsukushi. Sin
                   afiliación oficial. Ilustraciones generadas para este atlas con IA. Las fichas
-                  sintetizan referencias de la serie y de la comunidad.
+                  sintetizan referencias de la serie y de la comunidad. En las fichas con «Ver fotograma
+                  del anime», la imagen se consulta en miabyss.com y requiere conexión.
                 </p>
                 {references('The_Abyss', 0)}
               </>
@@ -653,24 +717,41 @@ function App() {
         </aside>
       )}
       <main ref={map}>
-        <AtlasMap
-          v={v}
-          s={s}
-          move={move}
-          items={items}
-          selected={chosen}
-          open={open}
-          toggle={() => setSidebar((a) => !a)}
-          sidebar={sidebar}
-          visit={jump}
-          active={filter}
-          setActive={setFilter}
-          story={book.story}
-          guide={() => journey(0)}
-          showLayer={layer}
-          spoilers={() => show('spoilers')}
-          notice={notice}
-        />
+        {flight ? (
+          <Dive
+            motion={motion}
+            start={flight}
+            change={locate}
+            toggle={() => setSidebar((a) => !a)}
+            side={sidebar}
+            map={switchMap}
+            visit={jump}
+            open={(id) => {
+              const e = find(id)
+              if (e) open(e)
+            }}
+          />
+        ) : (
+          <AtlasMap
+            immerse={enter}
+            v={v}
+            s={s}
+            move={move}
+            items={items}
+            selected={chosen}
+            open={open}
+            toggle={() => setSidebar((a) => !a)}
+            sidebar={sidebar}
+            visit={jump}
+            active={filter}
+            setActive={setFilter}
+            story={book.story}
+            guide={() => journey(0)}
+            showLayer={layer}
+            spoilers={() => show('spoilers')}
+            notice={notice}
+          />
+        )}
       </main>
       {!!msg && (
         <div className="toast" role="status">

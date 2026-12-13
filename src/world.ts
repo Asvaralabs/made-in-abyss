@@ -60,28 +60,6 @@ export const coords = (v: View, s: Size, x: number, y: number) => [
   (x - v.x) * scale(s, v.z) + s.w / 2,
   (y - v.y) * scale(s, v.z) + s.h / 2,
 ]
-export function terrain(x: number, y: number) {
-  const edge = Math.abs(x - 512) / 512
-  const wall = clamp(
-    (edge - 0.22) * 1.4 + 0.07 * Math.cos(y * 0.023 + x * 0.014) + 0.06 * Math.sin(y * 0.043 - x * 0.009),
-    0,
-    1,
-  )
-  const fold =
-    8 * Math.sin(0.036 * y + Math.sin(x * 0.04)) +
-    4 * Math.cos(0.07 * x + 0.02 * y) +
-    3 * Math.sin(y * 0.1)
-  const border = clamp(Math.min(x, W - x, y, H - y) / 95, 0, 1)
-  return (
-    (wall * 54 + fold * (0.15 + wall * 0.6) + 9 * Math.cos(x * 0.016 + y * 0.019)) *
-    border *
-    clamp((y - 120) / 260, 0, 1)
-  )
-}
-export function project(x: number, y: number, tilt: number) {
-  const h = tilt ? terrain(x, y) : 0
-  return [x + h * tilt, y - Math.abs(tilt) * h * 0.65]
-}
 export const trail = [
   [315, 337],
   [424, 373],

@@ -16,11 +16,9 @@ import {
   route,
   find,
   band,
-  project,
   normalized,
   zoomAt,
 } from '../src/world.ts'
-import { raster } from '../src/raster.ts'
 
 test('Eight regions in order and continuous vertical span', () => {
   assert.deepEqual(
@@ -87,25 +85,12 @@ test('All map and specimen images are local WebP files', () => {
   const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'))
   for (const icon of manifest.icons) assert.ok(existsSync('public/' + icon.src))
 })
-test('Software relief covers the whole atlas in either direction and respects landmark positions', () => {
-  const src = new Uint8ClampedArray(W * 1536 * 4).fill(80)
-  for (const t of [-0.65, 0.65]) {
-    // These plates overlap on purpose. Only the complete projected world must
-    // be opaque, including the full 116-pixel join between neighbors.
-    const coverage = new Uint8Array(W * H)
-    for (let plate = 0; plate < 4; plate++) {
-      const out = new Uint8ClampedArray(src.length)
-      raster(src, out, plate, t)
-      for (let p = 0; p < out.length / 4; p++) {
-        const y = Math.floor(p / W)
-        if (out[p * 4 + 3] === 255 && (plate === 0 || y >= 72)) coverage[p + plate * STEP * W] = 1
-      }
-    }
-    assert.equal(coverage.indexOf(0), -1, 'gap at pixel ' + coverage.indexOf(0))
-    for (const e of entries) {
-      const [x, y] = project(e.x, e.y, t)
-      assert.ok(x > 0 && x < W && y > 0 && y < H)
-      assert.deepEqual(project(e.x, e.y, 0), [e.x, e.y])
-    }
+test('Map positions remain accessible at the new entry threshold', () => {
+  for (const entry of entries) {
+    assert.ok(1 + (entry.zoom - 1) * 0.4 < 1.98)
+    const s = { w: 390, h: 844 }
+    const v = limit({ x: entry.x, y: entry.y, z: 1.85 }, s)
+    const [x, y] = coords(v, s, entry.x, entry.y)
+    assert.ok(x >= 0 && x <= s.w && y >= 0 && y <= s.h)
   }
 })
